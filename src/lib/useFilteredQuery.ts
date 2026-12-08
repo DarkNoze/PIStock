@@ -31,7 +31,9 @@ export function useFilteredQuery<T>(query: (filter: string) => Promise<T[]>, del
   }, [filter, run, delayMs]);
 
   const filterRef = useRef(filter);
-  filterRef.current = filter;
+  useEffect(() => {
+    filterRef.current = filter;
+  }, [filter]);
   useFocusEffect(
     useCallback(() => {
       void run(filterRef.current);

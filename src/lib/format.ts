@@ -48,6 +48,19 @@ export function toSqlDateTime(date: Date = new Date()): string {
   );
 }
 
+/** Parses "YYYY-MM-DD HH:MM[:SS]" (local time). Returns the current time if invalid. */
+export function fromSqlDateTime(value: string): Date {
+  const m = /^(\d{4})-(\d{2})-(\d{2})(?:[ T](\d{2}):(\d{2})(?::(\d{2}))?)?/.exec(value);
+  if (!m) return new Date();
+  const [, y, mo, d, h = '0', mi = '0', s = '0'] = m;
+  return new Date(Number(y), Number(mo) - 1, Number(d), Number(h), Number(mi), Number(s));
+}
+
+/** "YYYY-MM-DD HH:MM" for display. */
+export function formatDateTime(value: string): string {
+  return value.slice(0, 16);
+}
+
 /** Timestamp suitable for a file name, e.g. "20261207-153012". */
 export function fileTimestamp(date: Date = new Date()): string {
   return (

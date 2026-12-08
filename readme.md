@@ -4,9 +4,10 @@ PIStock is a React Native (Expo) app that records sales by scanning product barc
 
 ## Features
 
-- **Sell**: scan a barcode with the camera, or type a stock code. The app looks up the code in the stock table. If the code is found, you enter a quantity (the price defaults to the stock price and can be changed) and record the sale. If the code is not found, the app offers to add it as a new stock item and then returns you to the sale.
+- **Sell**: tap **New Sale** to start a sale for the current customer. Then scan a barcode or type a stock code for each item. If the code is in the stock table, you enter a quantity (the price defaults to the stock price and can be changed) and add the item to the sale. If the code isn't found, the app offers to add it as a new stock item and then returns you to the sale. A running total is always shown at the bottom. Tap **Complete Sale** to close the sale, which adds its total to the event's total sales and leaves the screen ready for the next customer. Items can be removed, or the whole sale cancelled, before it is completed. An unfinished sale is resumed if the app is closed.
+- **Events**: add, edit and delete events (events with sales can't be deleted). Tap the circle next to an event to make it the **current event**, which new sales are recorded against. If no event is selected, **New Sale** asks you to choose one or record the sale as an **Ad-Hoc sale**. The built-in Ad-Hoc sale event holds sales made outside events and can't be renamed or deleted.
 - **Stock**: lists every stock item, filtered by stock code or description. Tap an item to update its description or price, or to delete it (only items with no sales can be deleted). Use **+** to add an item.
-- **Sales**: lists sales (newest first) with stock code, description and quantity, filtered by product code or description. The share button exports the filtered list to CSV. Long-press a sale to delete it.
+- **Sales**: lists the rows of completed sales (newest first) with stock code, description and quantity, plus the sale number and event. Filter by product code or description. The share button exports the filtered list to CSV. Long-press a row to delete it; the sale and event totals are reduced to match.
 - **Data**: imports stock from a CSV file and exports all sales to CSV.
 
 ## Prerequisites
@@ -42,6 +43,7 @@ npx expo run:ios      # macOS only
 
 ```sh
 npm run typecheck     # TypeScript
+npm run lint          # ESLint
 npx expo-doctor       # dependency and config checks
 ```
 
@@ -59,15 +61,41 @@ SQLite has no currency or fixed-length text types. The declared types below docu
 | StockDescription | VARCHAR(255)  |
 | Price            | DECIMAL(10,2) |
 
-**Sales**
+**Events**
 
-| Column    | Type          |
-| --------- | ------------- |
-| SaleId    | INTEGER, auto-increment primary key |
-| StockCode | VARCHAR(50), references StockItems |
-| SaleDate  | DATETIME, local time as `YYYY-MM-DD HH:MM:SS` |
-| PriceEach | DECIMAL(10,2) |
-| Quantity  | NUMERIC (decimals allowed, e.g. for items sold by weight) |
+| Column     | Type          |
+| ---------- | ------------- |
+| ID         | INTEGER, auto-increment primary key |
+| EventName  | VARCHAR(255)  |
+| EventDate  | DATETIME      |
+| TotalSales | DECIMAL(10,2), the sum of the event's completed customer sales |
+
+ID 1 is the built-in "Ad-Hoc sale" event.
+
+**CustomerSales** (one row per customer sale)
+
+| Column     | Type          |
+| ---------- | ------------- |
+| ID         | INTEGER, auto-increment primary key |
+| TotalValue | DECIMAL(10,2), kept up to date as items are added |
+| SaleDate   | DATETIME, set when the sale is completed |
+| EventId    | INTEGER, references Events |
+| Completed  | INTEGER, 0 while the sale is being entered and 1 once completed |
+
+**Sales** (one row per stock item sold)
+
+| Column         | Type          |
+| -------------- | ------------- |
+| SaleId         | INTEGER, auto-increment primary key |
+| StockCode      | VARCHAR(50), references StockItems |
+| SaleDate       | DATETIME, local time as `YYYY-MM-DD HH:MM:SS` |
+| PriceEach      | DECIMAL(10,2) |
+| Quantity       | NUMERIC (decimals allowed, e.g. for items sold by weight) |
+| CustomerSaleId | INTEGER, references CustomerSales |
+
+**AppSettings**: key/value pairs, currently just the selected current event.
+
+Upgrading from database version 1 turns each existing sale row into its own completed customer sale under the Ad-Hoc sale event.
 
 ## CSV formats
 
@@ -79,18 +107,20 @@ StockCode,StockDescription,Price
 ABC123,Small gadget,£12.50
 ```
 
-**Sales export**: `StockCode,StockDescription,SaleDate,PriceEach,Quantity,LineTotal`. The file is written to the app's cache and opened in the system share sheet, so you can save it to Files or Drive, email it, and so on.
+**Sales export**: `SaleId,CustomerSaleId,EventId,EventName,StockCode,StockDescription,SaleDate,PriceEach,Quantity,LineTotal`, one line per item sold, for completed sales only. The file is written to the app's cache and opened in the system share sheet, so you can save it to Files or Drive, email it, and so on.
 
 ## Project layout
 
 ```
 src/app/            screens (Expo Router: each file is a route)
-  (tabs)/index.tsx    Sell / scan
+  (tabs)/index.tsx    Sell: new sale, scan items, complete sale
+  (tabs)/events.tsx   event list and current event
   (tabs)/stock.tsx    stock list and filter
   (tabs)/sales.tsx    sales list, filter, and export
   (tabs)/data.tsx     CSV import and export
   stock-edit.tsx      add or edit a stock item
-src/db/             SQLite schema and queries
-src/lib/            CSV parsing and formatting helpers
+  event-edit.tsx      add, edit or delete an event
+src/db/             SQLite schema, migrations and queries
+src/lib/            CSV parsing, formatting, current-event context
 src/components/     shared UI components
 ```

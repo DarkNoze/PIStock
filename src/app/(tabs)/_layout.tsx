@@ -6,9 +6,9 @@ import type { ColorValue } from 'react-native';
 import { colors } from '@/components/ui';
 
 function tabIcon(name: ComponentProps<typeof Ionicons>['name']) {
-  return ({ color, size }: { color: ColorValue; size: number }) => (
-    <Ionicons name={name} size={size} color={typeof color === 'number' || color == null ? undefined : color} />
-  );
+  return function TabBarIcon({ color, size }: { color: ColorValue; size: number }) {
+    return <Ionicons name={name} size={size} color={typeof color === 'number' || color == null ? undefined : color} />;
+  };
 }
 
 export default function TabLayout() {
@@ -19,6 +19,13 @@ export default function TabLayout() {
         options={{
           title: 'Sell',
           tabBarIcon: tabIcon('barcode-outline'),
+        }}
+      />
+      <Tabs.Screen
+        name="events"
+        options={{
+          title: 'Events',
+          tabBarIcon: tabIcon('calendar-outline'),
         }}
       />
       <Tabs.Screen

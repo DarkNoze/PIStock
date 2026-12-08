@@ -75,7 +75,7 @@ export default function DataScreen() {
           Three columns: StockCode, StockDescription, Price. A header row is optional. Existing stock codes are
           updated; new codes are added.
         </Text>
-        <Text style={s.code}>StockCode,StockDescription,Price{'\n'}ABC123,"Widget, large",4.99</Text>
+        <Text style={s.code}>{'StockCode,StockDescription,Price\nABC123,"Widget, large",4.99'}</Text>
         <Button title="Choose CSV file" icon="document-text-outline" onPress={importCsv} busy={importing} />
 
         {summary && (
@@ -106,8 +106,8 @@ export default function DataScreen() {
       <Card>
         <Text style={ui.title}>Export sales</Text>
         <Text style={s.body}>
-          Exports every recorded sale as a CSV file (StockCode, StockDescription, SaleDate, PriceEach, Quantity,
-          LineTotal) and opens the share sheet so you can save, email or upload it. To export a filtered list, use
+          Exports every row of every completed sale as a CSV file (SaleId, CustomerSaleId, EventId, EventName,
+          StockCode, StockDescription, SaleDate, PriceEach, Quantity, LineTotal) and opens the share sheet so you can save, email or upload it. To export a filtered list, use
           the share button on the Sales tab.
         </Text>
         <Button title="Export all sales" icon="share-outline" onPress={exportAll} busy={exporting} />

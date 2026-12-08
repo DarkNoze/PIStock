@@ -5,8 +5,8 @@ import { useCallback, useLayoutEffect, useState } from 'react';
 import { ActivityIndicator, Alert, FlatList, Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { colors, EmptyState, SearchBar, styles as ui } from '@/components/ui';
-import { deleteSale, exportSalesCsv, searchSales, type SaleRow } from '@/db/sales';
-import { formatPrice, formatQuantity, roundMoney } from '@/lib/format';
+import { exportSalesCsv, removeSaleLine, searchSales, type SaleRow } from '@/db/sales';
+import { formatDateTime, formatPrice, formatQuantity, roundMoney } from '@/lib/format';
 import { useFilteredQuery } from '@/lib/useFilteredQuery';
 
 export default function SalesScreen() {
@@ -47,15 +47,15 @@ export default function SalesScreen() {
 
   function confirmDelete(sale: SaleRow) {
     Alert.alert(
-      'Delete sale?',
-      `${formatQuantity(sale.Quantity)} × ${sale.StockCode} on ${sale.SaleDate}`,
+      'Delete sale row?',
+      `${formatQuantity(sale.Quantity)} × ${sale.StockCode} from sale #${sale.CustomerSaleId} (${sale.EventName}). The sale and event totals will be reduced.`,
       [
         { text: 'Cancel', style: 'cancel' },
         {
           text: 'Delete',
           style: 'destructive',
           onPress: async () => {
-            await deleteSale(db, sale.SaleId);
+            await removeSaleLine(db, sale.SaleId);
             await refresh();
           },
         },
@@ -71,7 +71,7 @@ export default function SalesScreen() {
       <SearchBar value={filter} onChangeText={setFilter} placeholder="Filter by product code or description" />
       {rows.length > 0 && (
         <Text style={s.summary}>
-          {rows.length} sale{rows.length === 1 ? '' : 's'} · {formatQuantity(roundMoney(totalQty))} items ·{' '}
+          {rows.length} row{rows.length === 1 ? '' : 's'} · {formatQuantity(roundMoney(totalQty))} items ·{' '}
           {formatPrice(totalValue)}
         </Text>
       )}
@@ -100,7 +100,10 @@ export default function SalesScreen() {
                 {item.StockDescription ?? '(unknown item)'}
               </Text>
               <Text style={ui.subtitle}>
-                {item.SaleDate} · {formatPrice(item.PriceEach)} each
+                {formatDateTime(item.SaleDate)} · {formatPrice(item.PriceEach)} each
+              </Text>
+              <Text style={ui.subtitle} numberOfLines={1}>
+                Sale #{item.CustomerSaleId} · {item.EventName}
               </Text>
             </View>
             <Text style={[s.qtyValue, s.qty]}>{formatQuantity(item.Quantity)}</Text>
