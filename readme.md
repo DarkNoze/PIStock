@@ -5,11 +5,15 @@ PIStock is a React Native (Expo) app that records sales by scanning product barc
 ## Features
 
 - **Sell**: tap **New Sale** to start a sale for the current customer. Then scan a barcode or type a stock code for each item. If the code is in the stock table, you enter a quantity (the price defaults to the stock price and can be changed) and add the item to the sale. If the code isn't found, the app offers to add it as a new stock item and then returns you to the sale. The sub total and the payment type are always shown at the bottom. Each sale starts with the default payment type from Settings and can be changed for that sale only. Tap **Complete Sale** to close the sale, which adds its total to the event's total sales and leaves the screen ready for the next customer. Items can be removed, or the whole sale cancelled, before it is completed. An unfinished sale is resumed if the app is closed.
-- **Events**: add, edit and delete events (events with sales can't be deleted). Tap the circle next to an event to make it the **current event**, which new sales are recorded against. If no event is selected, **New Sale** asks you to choose one or record the sale as an **Ad-Hoc sale**. The built-in Ad-Hoc sale event holds sales made outside events and can't be renamed or deleted.
+- **Events**: add, edit and delete events (events with sales can't be deleted). Tap the circle next to an event to make it the **current event**, which new sales are recorded against. If no event is selected, **New Sale** asks you to choose one or record the sale as an **Ad-Hoc sale**. The built-in Ad-Hoc sale event holds sales made outside events and can't be renamed or deleted. Open an event and tap **Export this event's sales** to export only that event's sales, in the same CSV format as the full export.
 - **Stock**: lists every stock item, filtered by stock code or description. Tap an item to update its description or price, or to delete it (only items with no sales can be deleted). Use **+** to add an item.
 - **Sales**: lists the rows of completed sales (newest first) with stock code, description and quantity, plus the sale number, payment type and event. By default only the current event's sales are shown; untick **Current Event** to see all events. Filter by product code or description. The share button exports the filtered list to CSV. Long-press a row to delete it; the sale and event totals are reduced to match.
 - **Data**: imports stock from a CSV file and exports all sales to CSV.
-- **Settings**: choose the default payment type for new sales: No Charge, Cash, Card, Cheque or Invoice. It is Cash on first use.
+- **Settings**:
+  - Choose the default payment type for new sales: No Charge, Cash, Card, Cheque or Invoice. It is Cash on first use.
+  - **Remove old sales**: delete completed sales over 1 week, 1 month or 1 year old (by completion date), or all sales. Event totals are reduced to match, and a sale in progress is never removed.
+  - **Clear database**: delete all stock, events, sales and settings, returning the app to its initial state (only the Ad-Hoc sale event, and Cash as the default payment type).
+  - Every deletion shows how much will be removed and warns that it can't be undone before anything is deleted. Clearing the database asks twice.
 
 ## Prerequisites
 
@@ -32,6 +36,8 @@ npx expo start
 ```
 
 Scan the QR code with Expo Go (Android) or the Camera app (iOS) to open PIStock on your phone. Barcode scanning needs a real device with a camera.
+
+The app icon and splash screen come from `assets/MarketUpFavicon.png`. Android's adaptive icon uses `assets/MarketUpFavicon-adaptive.png`, a padded copy that stays within the area Android's icon masks keep. Expo Go shows its own icon and splash screen, so you only see these in a development, preview or production build (for example `npx expo run:android` or `npx eas-cli@latest build`).
 
 To build and run a native development build instead:
 

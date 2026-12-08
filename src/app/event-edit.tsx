@@ -14,6 +14,7 @@ import {
   updateEvent,
   type EventRow,
 } from '@/db/events';
+import { exportSalesCsv, searchSales } from '@/db/sales';
 import { useCurrentEvent } from '@/lib/currentEvent';
 import { formatPrice, fromSqlDateTime, MAX_DESCRIPTION_LENGTH, toSqlDateTime } from '@/lib/format';
 
@@ -34,6 +35,7 @@ export default function EventEditScreen() {
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(!isNew);
   const [saving, setSaving] = useState(false);
+  const [exporting, setExporting] = useState(false);
 
   useEffect(() => {
     if (isNew || eventId === null) return;
@@ -77,6 +79,23 @@ export default function EventEditScreen() {
       setError(`Could not save: ${(e as Error).message}`);
     } finally {
       setSaving(false);
+    }
+  }
+
+  async function exportEventSales() {
+    if (eventId === null) return;
+    setExporting(true);
+    try {
+      const rows = await searchSales(db, '', eventId);
+      if (rows.length === 0) {
+        Alert.alert('Nothing to export', `No completed sales have been recorded for "${name}".`);
+        return;
+      }
+      await exportSalesCsv(rows, name);
+    } catch (e) {
+      Alert.alert('Export failed', (e as Error).message);
+    } finally {
+      setExporting(false);
     }
   }
 
@@ -149,6 +168,15 @@ export default function EventEditScreen() {
             />
           ) : (
             <Text style={ui.subtitle}>This is the current event.</Text>
+          )}
+          {!isNew && (
+            <Button
+              title="Export this event's sales"
+              variant="secondary"
+              icon="share-outline"
+              onPress={exportEventSales}
+              busy={exporting}
+            />
           )}
           {!isNew && !isAdHoc && (
             <Button title="Delete event" variant="danger" icon="trash-outline" onPress={confirmDelete} />

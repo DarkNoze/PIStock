@@ -202,8 +202,11 @@ export function searchSales(db: SQLiteDatabase, filter: string, eventId: number 
   );
 }
 
-/** Writes the given sale rows to a CSV file and opens the system share sheet. */
-export async function exportSalesCsv(rows: SaleRow[]) {
+/**
+ * Writes the given sale rows to a CSV file and opens the system share sheet.
+ * `fileLabel` (e.g. an event name) is added to the file name.
+ */
+export async function exportSalesCsv(rows: SaleRow[], fileLabel?: string) {
   const csv = toCsv([
     [
       'SaleId',
@@ -233,7 +236,11 @@ export async function exportSalesCsv(rows: SaleRow[]) {
     ]),
   ]);
 
-  const file = new File(Paths.cache, `sales-${fileTimestamp()}.csv`);
+  const label = fileLabel
+    ?.replace(/[^A-Za-z0-9]+/g, '-')
+    .replace(/^-+|-+$/g, '')
+    .slice(0, 40);
+  const file = new File(Paths.cache, `sales-${label ? `${label}-` : ''}${fileTimestamp()}.csv`);
   file.create({ overwrite: true });
   await file.write(csv);
 

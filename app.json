@@ -4,7 +4,7 @@
     "slug": "pistock",
     "version": "1.0.0",
     "orientation": "portrait",
-    "icon": "./assets/icon.png",
+    "icon": "./assets/MarketUpFavicon.png",
     "userInterfaceStyle": "light",
     "ios": {
       "supportsTablet": true,
@@ -12,10 +12,8 @@
     },
     "android": {
       "adaptiveIcon": {
-        "backgroundColor": "#E6F4FE",
-        "foregroundImage": "./assets/android-icon-foreground.png",
-        "backgroundImage": "./assets/android-icon-background.png",
-        "monochromeImage": "./assets/android-icon-monochrome.png"
+        "foregroundImage": "./assets/MarketUpFavicon-adaptive.png",
+        "backgroundColor": "#F2F6F6"
       },
       "predictiveBackGestureEnabled": false,
       "package": "uk.co.peakedinterest.pistock"
@@ -31,7 +29,16 @@
           "recordAudioAndroid": false
         }
       ],
-      "expo-document-picker"
+      "expo-document-picker",
+      [
+        "expo-splash-screen",
+        {
+          "image": "./assets/MarketUpFavicon.png",
+          "imageWidth": 200,
+          "resizeMode": "contain",
+          "backgroundColor": "#F2F6F6"
+        }
+      ]
     ],
     "experiments": {
       "typedRoutes": true

@@ -2,15 +2,32 @@ import Ionicons from '@expo/vector-icons/Ionicons';
 import { useFocusEffect } from 'expo-router';
 import { useSQLiteContext } from 'expo-sqlite';
 import { useCallback, useState } from 'react';
-import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Alert, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 
-import { Card, colors, styles as ui } from '@/components/ui';
+import { Button, Card, colors, styles as ui } from '@/components/ui';
+import {
+  countSalesBefore,
+  deleteSalesBefore,
+  resetDatabase,
+  SALES_AGE_LABELS,
+  salesCutoff,
+  type SalesAge,
+} from '@/db/maintenance';
 import { getDefaultPaymentType, setDefaultPaymentType } from '@/db/settings';
+import { useCurrentEvent } from '@/lib/currentEvent';
 import { PAYMENT_TYPES, type PaymentType } from '@/lib/paymentTypes';
+
+const NOT_RECOVERABLE = 'This cannot be undone: deleted records are not recoverable.';
+
+function plural(n: number, word: string) {
+  return `${n} ${word}${n === 1 ? '' : 's'}`;
+}
 
 export default function SettingsScreen() {
   const db = useSQLiteContext();
+  const { refreshCurrentEvent } = useCurrentEvent();
   const [paymentType, setPaymentType] = useState<PaymentType | null>(null);
+  const [busy, setBusy] = useState<SalesAge | 'reset' | null>(null);
 
   useFocusEffect(
     useCallback(() => {
@@ -21,6 +38,74 @@ export default function SettingsScreen() {
   async function choose(type: PaymentType) {
     setPaymentType(type);
     await setDefaultPaymentType(db, type);
+  }
+
+  async function confirmDeleteSales(age: SalesAge) {
+    const cutoff = salesCutoff(age);
+    const { sales, rows } = await countSalesBefore(db, cutoff);
+    const which = age === 'all' ? 'completed sales' : `sales ${SALES_AGE_LABELS[age]}`;
+    if (sales === 0) {
+      Alert.alert('Nothing to delete', `There are no ${which}.`);
+      return;
+    }
+    Alert.alert(
+      'Permanently delete sales?',
+      `This will delete ${plural(sales, 'sale')} (${plural(rows, 'item row')}): ${which}` +
+        `${cutoff ? `, completed before ${cutoff.slice(0, 16)}` : ''}. ` +
+        `Event totals will be reduced to match.\n\n${NOT_RECOVERABLE}`,
+      [
+        { text: 'Cancel', style: 'cancel' },
+        {
+          text: 'Delete',
+          style: 'destructive',
+          onPress: async () => {
+            setBusy(age);
+            try {
+              await deleteSalesBefore(db, cutoff);
+              await refreshCurrentEvent();
+              Alert.alert('Sales deleted', `${plural(sales, 'sale')} deleted.`);
+            } catch (e) {
+              Alert.alert('Delete failed', (e as Error).message);
+            } finally {
+              setBusy(null);
+            }
+          },
+        },
+      ],
+    );
+  }
+
+  function confirmReset() {
+    const reset = async () => {
+      setBusy('reset');
+      try {
+        await resetDatabase(db);
+        await refreshCurrentEvent();
+        setPaymentType(await getDefaultPaymentType(db));
+        Alert.alert('Database cleared', 'The app is back to its initial state.');
+      } catch (e) {
+        Alert.alert('Clear failed', (e as Error).message);
+      } finally {
+        setBusy(null);
+      }
+    };
+    Alert.alert(
+      'Clear the entire database?',
+      'This deletes ALL stock items, events, sales and settings, including any sale in progress. ' +
+        `Only the Ad-Hoc sale event will remain and the default payment type will be Cash.\n\n${NOT_RECOVERABLE}`,
+      [
+        { text: 'Cancel', style: 'cancel' },
+        {
+          text: 'Continue',
+          style: 'destructive',
+          onPress: () =>
+            Alert.alert('Are you sure?', `Everything will be permanently deleted. ${NOT_RECOVERABLE}`, [
+              { text: 'Cancel', style: 'cancel' },
+              { text: 'Clear everything', style: 'destructive', onPress: () => void reset() },
+            ]),
+        },
+      ],
+    );
   }
 
   return (
@@ -56,6 +141,31 @@ export default function SettingsScreen() {
             );
           })}
         </View>
+      </Card>
+
+      <Card>
+        <View>
+          <Text style={ui.title}>Remove old sales</Text>
+          <Text style={ui.subtitle}>
+            Permanently deletes completed sales by the date they were completed, and reduces event totals to match. A
+            sale in progress is never removed. You will be asked to confirm first.
+          </Text>
+        </View>
+        <Button title="Sales over 1 week old" variant="secondary" icon="trash-outline" onPress={() => confirmDeleteSales('week')} busy={busy === 'week'} disabled={busy !== null} />
+        <Button title="Sales over 1 month old" variant="secondary" icon="trash-outline" onPress={() => confirmDeleteSales('month')} busy={busy === 'month'} disabled={busy !== null} />
+        <Button title="Sales over 1 year old" variant="secondary" icon="trash-outline" onPress={() => confirmDeleteSales('year')} busy={busy === 'year'} disabled={busy !== null} />
+        <Button title="All sales" variant="danger" icon="trash-outline" onPress={() => confirmDeleteSales('all')} busy={busy === 'all'} disabled={busy !== null} />
+      </Card>
+
+      <Card>
+        <View>
+          <Text style={ui.title}>Clear database</Text>
+          <Text style={ui.subtitle}>
+            Returns the app to its initial state: deletes all stock items, events, sales and settings. Only the Ad-Hoc
+            sale event remains, and the default payment type is reset to Cash.
+          </Text>
+        </View>
+        <Button title="Clear database" variant="danger" icon="nuclear-outline" onPress={confirmReset} busy={busy === 'reset'} disabled={busy !== null} />
       </Card>
     </ScrollView>
   );
