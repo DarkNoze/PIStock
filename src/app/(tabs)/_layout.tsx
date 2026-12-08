@@ -50,6 +50,13 @@ export default function TabLayout() {
           tabBarIcon: tabIcon('swap-vertical-outline'),
         }}
       />
+      <Tabs.Screen
+        name="settings"
+        options={{
+          title: 'Settings',
+          tabBarIcon: tabIcon('settings-outline'),
+        }}
+      />
     </Tabs>
   );
 }

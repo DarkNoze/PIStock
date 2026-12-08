@@ -5,6 +5,7 @@ import { useSQLiteContext } from 'expo-sqlite';
 import { useCallback, useRef, useState } from 'react';
 import { Alert, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 
+import { PaymentTypePicker } from '@/components/PaymentTypePicker';
 import { Button, Card, colors, Field, styles as ui } from '@/components/ui';
 import { AD_HOC_EVENT_ID } from '@/db/events';
 import {
@@ -12,6 +13,7 @@ import {
   cancelCustomerSale,
   completeCustomerSale,
   getOpenCustomerSale,
+  setCustomerSalePaymentType,
   listSaleLines,
   removeSaleLine,
   startCustomerSale,
@@ -19,7 +21,9 @@ import {
   type SaleLine,
 } from '@/db/sales';
 import { getStockItem, type StockItem } from '@/db/stock';
+import { getDefaultPaymentType } from '@/db/settings';
 import { useCurrentEvent } from '@/lib/currentEvent';
+import type { PaymentType } from '@/lib/paymentTypes';
 import {
   CURRENCY_SYMBOL,
   formatPrice,
@@ -142,7 +146,8 @@ export default function SellScreen() {
   async function beginSale(eventId: number) {
     setBusy(true);
     try {
-      const started = await startCustomerSale(db, eventId);
+      // Every new sale starts with the default payment type from Settings.
+      const started = await startCustomerSale(db, eventId, await getDefaultPaymentType(db));
       setSale(started);
       setLines([]);
       resetItem();
@@ -240,17 +245,27 @@ export default function SellScreen() {
     ]);
   }
 
+  async function handleChangePaymentType(paymentType: PaymentType) {
+    if (!sale) return;
+    setSale({ ...sale, PaymentType: paymentType });
+    try {
+      await setCustomerSalePaymentType(db, sale.ID, paymentType);
+    } catch (e) {
+      setMessage({ kind: 'error', text: `Could not change payment type: ${(e as Error).message}` });
+    }
+  }
+
   async function handleCompleteSale() {
     if (!sale || lines.length === 0) return;
     setBusy(true);
     try {
-      const total = await completeCustomerSale(db, sale.ID);
+      const { itemCount, stockCodeCount } = await completeCustomerSale(db, sale.ID);
       await refreshCurrentEvent();
       setMessage({
         kind: 'success',
-        text: `Sale #${sale.ID} completed: ${lines.length} item${lines.length === 1 ? '' : 's'}, ${formatPrice(
-          total,
-        )}. Ready for the next customer.`,
+        text:
+          `Sale #${sale.ID} completed: ${formatQuantity(itemCount)} item${itemCount === 1 ? '' : 's'} ` +
+          `of ${stockCodeCount} different stock code${stockCodeCount === 1 ? '' : 's'}.`,
       });
       setSale(null);
       setLines([]);
@@ -284,6 +299,7 @@ export default function SellScreen() {
   }
 
   const runningTotal = roundMoney(lines.reduce((sum, l) => sum + lineTotal(l), 0));
+  const itemCount = Math.round(lines.reduce((sum, l) => sum + l.Quantity, 0) * 1000) / 1000;
   const quantity = parseQuantity(qtyText);
   const priceEach = parsePrice(priceText);
   const pendingTotal = item && quantity !== null && priceEach !== null ? roundMoney(quantity * priceEach) : null;
@@ -401,7 +417,7 @@ export default function SellScreen() {
 
                 {pendingTotal !== null && (
                   <Text style={s.itemTotal}>
-                    Item {formatPrice(pendingTotal)} · sale total would be {formatPrice(runningTotal + pendingTotal)}
+                    Item {formatPrice(pendingTotal)} · sub total would be {formatPrice(runningTotal + pendingTotal)}
                   </Text>
                 )}
 
@@ -450,19 +466,27 @@ export default function SellScreen() {
 
       {sale && (
         <View style={s.footer}>
-          <View style={{ flex: 1 }}>
-            <Text style={ui.subtitle}>
-              Running total · {lines.length} item{lines.length === 1 ? '' : 's'}
-            </Text>
-            <Text style={s.footerTotal}>{formatPrice(runningTotal)}</Text>
+          <View style={s.paymentRow}>
+            <Text style={ui.subtitle}>Payment</Text>
+            <View style={{ flex: 1 }}>
+              <PaymentTypePicker value={sale.PaymentType} onChange={handleChangePaymentType} disabled={busy} />
+            </View>
           </View>
-          <Button
-            title="Complete Sale"
-            icon="checkmark-done-outline"
-            onPress={handleCompleteSale}
-            disabled={lines.length === 0}
-            busy={busy}
-          />
+          <View style={s.totalRow}>
+            <View style={{ flex: 1 }}>
+              <Text style={ui.subtitle}>
+                Sub Total · {formatQuantity(itemCount)} item{itemCount === 1 ? '' : 's'}
+              </Text>
+              <Text style={s.footerTotal}>{formatPrice(runningTotal)}</Text>
+            </View>
+            <Button
+              title="Complete Sale"
+              icon="checkmark-done-outline"
+              onPress={handleCompleteSale}
+              disabled={lines.length === 0}
+              busy={busy}
+            />
+          </View>
         </View>
       )}
     </View>
@@ -505,14 +529,14 @@ const s = StyleSheet.create({
   lineTitle: { fontSize: 15, fontWeight: '600', color: colors.text },
   message: { fontSize: 15, fontWeight: '600', textAlign: 'center' },
   footer: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 12,
+    gap: 10,
     paddingHorizontal: 16,
     paddingVertical: 10,
     backgroundColor: colors.card,
     borderTopWidth: StyleSheet.hairlineWidth,
     borderTopColor: colors.border,
   },
+  paymentRow: { flexDirection: 'row', alignItems: 'center', gap: 10 },
+  totalRow: { flexDirection: 'row', alignItems: 'center', gap: 12 },
   footerTotal: { fontSize: 24, fontWeight: '800', color: colors.text },
 });

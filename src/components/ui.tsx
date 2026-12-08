@@ -109,6 +109,32 @@ export function SearchBar({
   );
 }
 
+export function Checkbox({
+  label,
+  checked,
+  onChange,
+  disabled,
+}: {
+  label: string;
+  checked: boolean;
+  onChange: (checked: boolean) => void;
+  disabled?: boolean;
+}) {
+  return (
+    <Pressable
+      accessibilityRole="checkbox"
+      accessibilityState={{ checked, disabled }}
+      onPress={() => onChange(!checked)}
+      disabled={disabled}
+      hitSlop={8}
+      style={({ pressed }) => [styles.checkbox, (pressed || disabled) && { opacity: 0.5 }]}
+    >
+      <Ionicons name={checked ? 'checkbox' : 'square-outline'} size={22} color={colors.primary} />
+      <Text style={styles.checkboxLabel}>{label}</Text>
+    </Pressable>
+  );
+}
+
 export function Card({ children }: { children: ReactNode }) {
   return <View style={styles.card}>{children}</View>;
 }
@@ -177,4 +203,6 @@ export const styles = StyleSheet.create({
   title: { fontSize: 16, fontWeight: '600', color: colors.text },
   subtitle: { fontSize: 13, color: colors.muted },
   error: { color: colors.danger, fontSize: 14 },
+  checkbox: { flexDirection: 'row', alignItems: 'center', gap: 6 },
+  checkboxLabel: { fontSize: 15, fontWeight: '600', color: colors.text },
 });

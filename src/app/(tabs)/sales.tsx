@@ -4,22 +4,27 @@ import { useSQLiteContext } from 'expo-sqlite';
 import { useCallback, useLayoutEffect, useState } from 'react';
 import { ActivityIndicator, Alert, FlatList, Pressable, StyleSheet, Text, View } from 'react-native';
 
-import { colors, EmptyState, SearchBar, styles as ui } from '@/components/ui';
+import { Checkbox, colors, EmptyState, SearchBar, styles as ui } from '@/components/ui';
 import { exportSalesCsv, removeSaleLine, searchSales, type SaleRow } from '@/db/sales';
+import { useCurrentEvent } from '@/lib/currentEvent';
 import { formatDateTime, formatPrice, formatQuantity, roundMoney } from '@/lib/format';
 import { useFilteredQuery } from '@/lib/useFilteredQuery';
 
 export default function SalesScreen() {
   const db = useSQLiteContext();
   const navigation = useNavigation();
+  const { currentEvent } = useCurrentEvent();
   const [exporting, setExporting] = useState(false);
+  // Show only the current event's sales unless unticked (or no event is selected).
+  const [currentEventOnly, setCurrentEventOnly] = useState(true);
+  const eventId = currentEventOnly && currentEvent ? currentEvent.ID : null;
 
-  const query = useCallback((filter: string) => searchSales(db, filter), [db]);
+  const query = useCallback((filter: string) => searchSales(db, filter, eventId), [db, eventId]);
   const { filter, setFilter, rows, loading, refresh } = useFilteredQuery<SaleRow>(query);
 
   const exportRows = useCallback(async () => {
     if (rows.length === 0) {
-      Alert.alert('Nothing to export', 'There are no sales matching the current filter.');
+      Alert.alert('Nothing to export', 'There are no sales matching the current filters.');
       return;
     }
     setExporting(true);
@@ -69,6 +74,17 @@ export default function SalesScreen() {
   return (
     <View style={ui.screen}>
       <SearchBar value={filter} onChangeText={setFilter} placeholder="Filter by product code or description" />
+      <View style={s.eventFilter}>
+        <Checkbox
+          label="Current Event"
+          checked={currentEventOnly && !!currentEvent}
+          onChange={setCurrentEventOnly}
+          disabled={!currentEvent}
+        />
+        <Text style={[ui.subtitle, { flex: 1 }]} numberOfLines={1}>
+          {!currentEvent ? 'No event selected: showing all events' : eventId !== null ? currentEvent.EventName : 'Showing all events'}
+        </Text>
+      </View>
       {rows.length > 0 && (
         <Text style={s.summary}>
           {rows.length} row{rows.length === 1 ? '' : 's'} · {formatQuantity(roundMoney(totalQty))} items ·{' '}
@@ -103,7 +119,7 @@ export default function SalesScreen() {
                 {formatDateTime(item.SaleDate)} · {formatPrice(item.PriceEach)} each
               </Text>
               <Text style={ui.subtitle} numberOfLines={1}>
-                Sale #{item.CustomerSaleId} · {item.EventName}
+                Sale #{item.CustomerSaleId} · {item.PaymentType} · {item.EventName}
               </Text>
             </View>
             <Text style={[s.qtyValue, s.qty]}>{formatQuantity(item.Quantity)}</Text>
@@ -115,6 +131,7 @@ export default function SalesScreen() {
 }
 
 const s = StyleSheet.create({
+  eventFilter: { flexDirection: 'row', alignItems: 'center', gap: 12, marginHorizontal: 16, marginBottom: 8 },
   summary: { marginHorizontal: 16, marginBottom: 8, color: colors.muted, fontSize: 13 },
   header: {
     flexDirection: 'row',

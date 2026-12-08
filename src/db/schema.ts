@@ -1,6 +1,7 @@
 import type { SQLiteDatabase } from 'expo-sqlite';
 
 import { toSqlDateTime } from '@/lib/format';
+import { INITIAL_PAYMENT_TYPE } from '@/lib/paymentTypes';
 
 export const DATABASE_NAME = 'pistock.db';
 
@@ -8,7 +9,10 @@ export const DATABASE_NAME = 'pistock.db';
 export const AD_HOC_EVENT_ID = 1;
 export const AD_HOC_EVENT_NAME = 'Ad-Hoc sale';
 
-const DATABASE_VERSION = 2;
+/** AppSettings key holding the payment type each new sale starts with. */
+export const DEFAULT_PAYMENT_TYPE_KEY = 'DefaultPaymentType';
+
+const DATABASE_VERSION = 3;
 
 /**
  * Creates or upgrades the schema. SQLite has no native currency or varchar
@@ -96,6 +100,22 @@ export async function migrateDbIfNeeded(db: SQLiteDatabase): Promise<void> {
         AD_HOC_EVENT_ID,
       );
       await db.execAsync('PRAGMA user_version = 2');
+    });
+  }
+
+  if (version < 3) {
+    // Version 3: payment type per customer sale, and a default payment type
+    // setting that starts as Cash. Existing sales are recorded as Cash.
+    await db.withTransactionAsync(async () => {
+      await db.runAsync(
+        `ALTER TABLE CustomerSales ADD COLUMN PaymentType VARCHAR(20) NOT NULL DEFAULT '${INITIAL_PAYMENT_TYPE}'`,
+      );
+      await db.runAsync(
+        'INSERT OR IGNORE INTO AppSettings (Key, Value) VALUES (?, ?)',
+        DEFAULT_PAYMENT_TYPE_KEY,
+        INITIAL_PAYMENT_TYPE,
+      );
+      await db.execAsync('PRAGMA user_version = 3');
     });
   }
 }

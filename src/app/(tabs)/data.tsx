@@ -107,7 +107,7 @@ export default function DataScreen() {
         <Text style={ui.title}>Export sales</Text>
         <Text style={s.body}>
           Exports every row of every completed sale as a CSV file (SaleId, CustomerSaleId, EventId, EventName,
-          StockCode, StockDescription, SaleDate, PriceEach, Quantity, LineTotal) and opens the share sheet so you can save, email or upload it. To export a filtered list, use
+          PaymentType, StockCode, StockDescription, SaleDate, PriceEach, Quantity, LineTotal) and opens the share sheet so you can save, email or upload it. To export a filtered list, use
           the share button on the Sales tab.
         </Text>
         <Button title="Export all sales" icon="share-outline" onPress={exportAll} busy={exporting} />

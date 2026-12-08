@@ -5,6 +5,7 @@ import * as Sharing from 'expo-sharing';
 import { recalcEventTotal } from '@/db/events';
 import { toCsv } from '@/lib/csv';
 import { fileTimestamp, likePattern, roundMoney, toSqlDateTime } from '@/lib/format';
+import type { PaymentType } from '@/lib/paymentTypes';
 
 /** A customer's sale: a group of sale rows, belonging to an event. */
 export interface CustomerSale {
@@ -14,6 +15,7 @@ export interface CustomerSale {
   EventId: number;
   EventName: string;
   Completed: number;
+  PaymentType: PaymentType;
 }
 
 /** One stock item row within a customer sale. */
@@ -31,10 +33,11 @@ export interface SaleRow extends SaleLine {
   CustomerSaleId: number;
   EventId: number;
   EventName: string;
+  PaymentType: PaymentType;
 }
 
 const SELECT_CUSTOMER_SALE = `
-  SELECT c.ID, c.TotalValue, c.SaleDate, c.EventId, e.EventName, c.Completed
+  SELECT c.ID, c.TotalValue, c.SaleDate, c.EventId, e.EventName, c.Completed, c.PaymentType
   FROM CustomerSales c JOIN Events e ON e.ID = c.EventId`;
 
 /** The customer sale currently being entered, if any (resumed after a restart). */
@@ -42,15 +45,25 @@ export function getOpenCustomerSale(db: SQLiteDatabase) {
   return db.getFirstAsync<CustomerSale>(`${SELECT_CUSTOMER_SALE} WHERE c.Completed = 0 ORDER BY c.ID DESC`);
 }
 
-export async function startCustomerSale(db: SQLiteDatabase, eventId: number) {
+export async function startCustomerSale(db: SQLiteDatabase, eventId: number, paymentType: PaymentType) {
   const result = await db.runAsync(
-    'INSERT INTO CustomerSales (TotalValue, SaleDate, EventId, Completed) VALUES (0, ?, ?, 0)',
+    'INSERT INTO CustomerSales (TotalValue, SaleDate, EventId, Completed, PaymentType) VALUES (0, ?, ?, 0, ?)',
     toSqlDateTime(),
     eventId,
+    paymentType,
   );
   const sale = await db.getFirstAsync<CustomerSale>(`${SELECT_CUSTOMER_SALE} WHERE c.ID = ?`, result.lastInsertRowId);
   if (!sale) throw new Error('Could not start a new sale.');
   return sale;
+}
+
+/** Changes the payment type of a sale that is still being entered. */
+export async function setCustomerSalePaymentType(db: SQLiteDatabase, customerSaleId: number, paymentType: PaymentType) {
+  await db.runAsync(
+    'UPDATE CustomerSales SET PaymentType = ? WHERE ID = ? AND Completed = 0',
+    paymentType,
+    customerSaleId,
+  );
 }
 
 export function listSaleLines(db: SQLiteDatabase, customerSaleId: number) {
@@ -119,9 +132,15 @@ export async function removeSaleLine(db: SQLiteDatabase, saleId: number) {
   });
 }
 
-/** Closes the sale: stamps the completion time and adds its total to the event. */
+/**
+ * Closes the sale: stamps the completion time and adds its total to the event.
+ * Returns the total, the number of items (sum of quantities) and the number
+ * of different stock codes sold.
+ */
 export async function completeCustomerSale(db: SQLiteDatabase, customerSaleId: number) {
   let total = 0;
+  let itemCount = 0;
+  let stockCodeCount = 0;
   await db.withTransactionAsync(async () => {
     const sale = await db.getFirstAsync<{ EventId: number }>(
       'SELECT EventId FROM CustomerSales WHERE ID = ? AND Completed = 0',
@@ -129,6 +148,12 @@ export async function completeCustomerSale(db: SQLiteDatabase, customerSaleId: n
     );
     if (!sale) throw new Error('This sale is no longer open.');
     total = await recalcCustomerSaleTotal(db, customerSaleId);
+    const counts = await db.getFirstAsync<{ items: number | null; codes: number }>(
+      'SELECT SUM(Quantity) AS items, COUNT(DISTINCT StockCode) AS codes FROM Sales WHERE CustomerSaleId = ?',
+      customerSaleId,
+    );
+    itemCount = counts?.items ?? 0;
+    stockCodeCount = counts?.codes ?? 0;
     await db.runAsync(
       'UPDATE CustomerSales SET Completed = 1, SaleDate = ? WHERE ID = ?',
       toSqlDateTime(),
@@ -136,7 +161,7 @@ export async function completeCustomerSale(db: SQLiteDatabase, customerSaleId: n
     );
     await recalcEventTotal(db, sale.EventId);
   });
-  return total;
+  return { total, itemCount, stockCodeCount };
 }
 
 /** Discards an open sale and all its rows. */
@@ -147,26 +172,33 @@ export async function cancelCustomerSale(db: SQLiteDatabase, customerSaleId: num
   });
 }
 
-/** Lists rows of completed sales (newest first) whose stock code or description contains `filter`. */
-export function searchSales(db: SQLiteDatabase, filter: string) {
-  const select = `
-    SELECT s.SaleId, s.StockCode, i.StockDescription, s.SaleDate, s.PriceEach, s.Quantity,
-           s.CustomerSaleId, c.EventId, e.EventName
-    FROM Sales s
-    JOIN CustomerSales c ON c.ID = s.CustomerSaleId
-    JOIN Events e ON e.ID = c.EventId
-    LEFT JOIN StockItems i ON i.StockCode = s.StockCode
-    WHERE c.Completed = 1`;
-  const order = 'ORDER BY s.SaleDate DESC, s.SaleId DESC';
+/**
+ * Lists rows of completed sales (newest first) whose stock code or description
+ * contains `filter`, optionally only for one event.
+ */
+export function searchSales(db: SQLiteDatabase, filter: string, eventId: number | null = null) {
+  const conditions = ['c.Completed = 1'];
+  const params: (string | number)[] = [];
+  if (eventId !== null) {
+    conditions.push('c.EventId = ?');
+    params.push(eventId);
+  }
   const text = filter.trim();
-  if (!text) return db.getAllAsync<SaleRow>(`${select} ${order}`);
-  const pattern = likePattern(text);
+  if (text) {
+    const pattern = likePattern(text);
+    conditions.push("(s.StockCode LIKE ? ESCAPE '\\' OR i.StockDescription LIKE ? ESCAPE '\\')");
+    params.push(pattern, pattern);
+  }
   return db.getAllAsync<SaleRow>(
-    `${select}
-       AND (s.StockCode LIKE ? ESCAPE '\\' OR i.StockDescription LIKE ? ESCAPE '\\')
-     ${order}`,
-    pattern,
-    pattern,
+    `SELECT s.SaleId, s.StockCode, i.StockDescription, s.SaleDate, s.PriceEach, s.Quantity,
+            s.CustomerSaleId, c.EventId, e.EventName, c.PaymentType
+     FROM Sales s
+     JOIN CustomerSales c ON c.ID = s.CustomerSaleId
+     JOIN Events e ON e.ID = c.EventId
+     LEFT JOIN StockItems i ON i.StockCode = s.StockCode
+     WHERE ${conditions.join(' AND ')}
+     ORDER BY s.SaleDate DESC, s.SaleId DESC`,
+    params,
   );
 }
 
@@ -178,6 +210,7 @@ export async function exportSalesCsv(rows: SaleRow[]) {
       'CustomerSaleId',
       'EventId',
       'EventName',
+      'PaymentType',
       'StockCode',
       'StockDescription',
       'SaleDate',
@@ -190,6 +223,7 @@ export async function exportSalesCsv(rows: SaleRow[]) {
       r.CustomerSaleId,
       r.EventId,
       r.EventName,
+      r.PaymentType,
       r.StockCode,
       r.StockDescription ?? '',
       r.SaleDate,
