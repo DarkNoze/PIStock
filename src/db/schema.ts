@@ -12,7 +12,14 @@ export const AD_HOC_EVENT_NAME = 'Ad-Hoc sale';
 /** AppSettings key holding the payment type each new sale starts with. */
 export const DEFAULT_PAYMENT_TYPE_KEY = 'DefaultPaymentType';
 
-const DATABASE_VERSION = 3;
+/** The built-in stock category, and the initial default for new stock items. */
+export const UNCATEGORISED_CATEGORY_ID = 1;
+export const UNCATEGORISED_CATEGORY_NAME = 'Uncategorised';
+
+/** AppSettings key holding the ID of the category new stock items are given. */
+export const DEFAULT_STOCK_CATEGORY_KEY = 'DefaultStockCategory';
+
+const DATABASE_VERSION = 4;
 
 /**
  * Creates or upgrades the schema. SQLite has no native currency or varchar
@@ -116,6 +123,37 @@ export async function migrateDbIfNeeded(db: SQLiteDatabase): Promise<void> {
         INITIAL_PAYMENT_TYPE,
       );
       await db.execAsync('PRAGMA user_version = 3');
+    });
+  }
+
+  if (version < 4) {
+    // Version 4: stock categories. Every existing item is put in the built-in
+    // Uncategorised category, which is also the initial default category.
+    // SQLite only allows ADD COLUMN ... REFERENCES with a NULL default, so the
+    // column is nullable; the app always sets it.
+    await db.withTransactionAsync(async () => {
+      await db.execAsync(`
+        CREATE TABLE StockCategories (
+          ID          INTEGER      PRIMARY KEY AUTOINCREMENT,
+          Description VARCHAR(255) NOT NULL
+        );
+        CREATE UNIQUE INDEX UX_StockCategories_Description ON StockCategories (Description COLLATE NOCASE);
+
+        ALTER TABLE StockItems ADD COLUMN CategoryId INTEGER REFERENCES StockCategories (ID);
+        CREATE INDEX IX_StockItems_CategoryId ON StockItems (CategoryId);
+      `);
+      await db.runAsync(
+        'INSERT INTO StockCategories (ID, Description) VALUES (?, ?)',
+        UNCATEGORISED_CATEGORY_ID,
+        UNCATEGORISED_CATEGORY_NAME,
+      );
+      await db.runAsync('UPDATE StockItems SET CategoryId = ? WHERE CategoryId IS NULL', UNCATEGORISED_CATEGORY_ID);
+      await db.runAsync(
+        'INSERT OR IGNORE INTO AppSettings (Key, Value) VALUES (?, ?)',
+        DEFAULT_STOCK_CATEGORY_KEY,
+        String(UNCATEGORISED_CATEGORY_ID),
+      );
+      await db.execAsync('PRAGMA user_version = 4');
     });
   }
 }

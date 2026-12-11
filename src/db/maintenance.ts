@@ -73,7 +73,8 @@ export async function deleteSalesBefore(db: SQLiteDatabase, cutoff: string | nul
 
 /**
  * Deletes everything (stock, events, sales and settings) and recreates the
- * schema, leaving only the Ad-Hoc sale event and the Cash default payment type.
+ * schema, leaving only the Ad-Hoc sale event, the Uncategorised stock category
+ * and the Cash default payment type.
  */
 export async function resetDatabase(db: SQLiteDatabase) {
   await db.withTransactionAsync(async () => {
@@ -83,6 +84,7 @@ export async function resetDatabase(db: SQLiteDatabase) {
       DROP TABLE IF EXISTS CustomerSales;
       DROP TABLE IF EXISTS Events;
       DROP TABLE IF EXISTS StockItems;
+      DROP TABLE IF EXISTS StockCategories;
       DROP TABLE IF EXISTS AppSettings;
       PRAGMA user_version = 0;
     `);

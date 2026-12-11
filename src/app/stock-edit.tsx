@@ -3,7 +3,9 @@ import { useSQLiteContext } from 'expo-sqlite';
 import { useEffect, useState } from 'react';
 import { ActivityIndicator, Alert, ScrollView, Text } from 'react-native';
 
+import { CategoryPicker } from '@/components/CategoryPicker';
 import { Button, Card, Field, styles as ui } from '@/components/ui';
+import { getDefaultStockCategoryId } from '@/db/settings';
 import {
   countSalesForStock,
   deleteStockItem,
@@ -27,9 +29,20 @@ export default function StockEditScreen() {
   const [code, setCode] = useState(params.code ?? '');
   const [description, setDescription] = useState('');
   const [priceText, setPriceText] = useState('');
+  const [categoryId, setCategoryId] = useState<number | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(!isNew);
   const [saving, setSaving] = useState(false);
+
+  // New items start in the default category from Settings.
+  useEffect(() => {
+    if (!isNew) return;
+    let cancelled = false;
+    void getDefaultStockCategoryId(db).then((id) => !cancelled && setCategoryId((current) => current ?? id));
+    return () => {
+      cancelled = true;
+    };
+  }, [db, isNew]);
 
   useEffect(() => {
     if (isNew || !params.code) return;
@@ -39,6 +52,7 @@ export default function StockEditScreen() {
       if (item) {
         setDescription(item.StockDescription);
         setPriceText(item.Price.toFixed(2));
+        setCategoryId(item.CategoryId);
       } else {
         setError('This stock item no longer exists.');
       }
@@ -65,7 +79,7 @@ export default function StockEditScreen() {
     setSaving(true);
     setError(null);
     try {
-      const item = { StockCode: stockCode, StockDescription: stockDescription, Price: price };
+      const item = { StockCode: stockCode, StockDescription: stockDescription, Price: price, CategoryId: categoryId };
       if (isNew) {
         if (await getStockItem(db, stockCode)) {
           setError(`Stock code "${stockCode}" already exists.`);
@@ -131,6 +145,7 @@ export default function StockEditScreen() {
             autoFocus={isNew && !!params.code}
             multiline
           />
+          <CategoryPicker label="Category" value={categoryId} onChange={(c) => setCategoryId(c.ID)} />
           <Field
             label={`Price (${CURRENCY_SYMBOL})`}
             value={priceText}

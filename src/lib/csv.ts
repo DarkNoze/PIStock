@@ -57,6 +57,8 @@ export function toCsv(rows: (string | number)[][]): string {
 
 export interface StockCsvRow {
   stockCode: string;
+  /** Category description; empty if the file gives none. */
+  category: string;
   stockDescription: string;
   price: number;
 }
@@ -66,10 +68,13 @@ export interface StockCsvResult {
   errors: { line: number; message: string }[];
 }
 
+/** Column order of a stock import file. */
+export const STOCK_CSV_COLUMNS = ['Stock Code', 'Stock Category', 'Item Description', 'Price'] as const;
+
 /**
- * Parses a stock CSV with columns StockCode, StockDescription, Price.
- * A header row is detected and skipped if its first cell looks like "StockCode".
- * If a stock code appears more than once, the last occurrence wins.
+ * Parses a stock CSV with columns Stock Code, Stock Category, Item Description,
+ * Price. A header row is detected and skipped if its first cell looks like
+ * "Stock Code". If a stock code appears more than once, the last occurrence wins.
  */
 export function parseStockCsv(text: string): StockCsvResult {
   const records = parseCsv(text);
@@ -82,24 +87,27 @@ export function parseStockCsv(text: string): StockCsvResult {
 
     if (index === 0 && /^\s*stock\s*_?code\s*$/i.test(record[0] ?? '')) return; // header
 
-    if (record.length < 3) {
-      errors.push({ line, message: `Expected 3 columns, found ${record.length}` });
+    if (record.length < 4) {
+      errors.push({ line, message: `Expected 4 columns, found ${record.length}` });
       return;
     }
     const stockCode = record[0].trim();
-    const stockDescription = record[1].trim();
-    const price = parsePrice(record[2]);
+    const category = record[1].trim();
+    const stockDescription = record[2].trim();
+    const price = parsePrice(record[3]);
 
     if (!stockCode) {
       errors.push({ line, message: 'Stock code is empty' });
     } else if (stockCode.length > MAX_STOCK_CODE_LENGTH) {
       errors.push({ line, message: `Stock code longer than ${MAX_STOCK_CODE_LENGTH} characters` });
+    } else if (category.length > MAX_DESCRIPTION_LENGTH) {
+      errors.push({ line, message: `Category longer than ${MAX_DESCRIPTION_LENGTH} characters` });
     } else if (stockDescription.length > MAX_DESCRIPTION_LENGTH) {
       errors.push({ line, message: `Description longer than ${MAX_DESCRIPTION_LENGTH} characters` });
     } else if (price === null) {
-      errors.push({ line, message: `Invalid price "${record[2]}"` });
+      errors.push({ line, message: `Invalid price "${record[3]}"` });
     } else {
-      byCode.set(stockCode, { stockCode, stockDescription, price });
+      byCode.set(stockCode, { stockCode, category, stockDescription, price });
     }
   });
 

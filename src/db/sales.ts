@@ -198,6 +198,49 @@ export async function cancelCustomerSale(db: SQLiteDatabase, customerSaleId: num
   });
 }
 
+/** A completed customer sale with its item counts, for the sales list. */
+export interface CustomerSaleSummary extends CustomerSale {
+  /** Sum of quantities. */
+  ItemCount: number;
+  /** Number of sale rows (different stock codes). */
+  LineCount: number;
+}
+
+export function getCustomerSale(db: SQLiteDatabase, customerSaleId: number) {
+  return db.getFirstAsync<CustomerSale>(`${SELECT_CUSTOMER_SALE} WHERE c.ID = ?`, customerSaleId);
+}
+
+/**
+ * Lists completed customer sales (newest first), optionally only for one
+ * event. With a filter, lists sales containing an item whose stock code or
+ * description contains it, or whose sale number is the filter.
+ */
+export function searchCustomerSales(db: SQLiteDatabase, filter: string, eventId: number | null = null) {
+  const conditions = ['c.Completed = 1'];
+  const params: (string | number)[] = [];
+  if (eventId !== null) {
+    conditions.push('c.EventId = ?');
+    params.push(eventId);
+  }
+  const text = filter.trim().replace(/^#/, '');
+  if (text) {
+    const pattern = likePattern(text);
+    conditions.push(`(CAST(c.ID AS TEXT) = ? OR EXISTS (
+      SELECT 1 FROM Sales s LEFT JOIN StockItems i ON i.StockCode = s.StockCode
+      WHERE s.CustomerSaleId = c.ID AND (s.StockCode LIKE ? ESCAPE '\\' OR i.StockDescription LIKE ? ESCAPE '\\')))`);
+    params.push(text, pattern, pattern);
+  }
+  return db.getAllAsync<CustomerSaleSummary>(
+    `SELECT c.ID, c.TotalValue, c.SaleDate, c.EventId, e.EventName, c.Completed, c.PaymentType,
+            COALESCE((SELECT SUM(s.Quantity) FROM Sales s WHERE s.CustomerSaleId = c.ID), 0) AS ItemCount,
+            (SELECT COUNT(*) FROM Sales s WHERE s.CustomerSaleId = c.ID) AS LineCount
+     FROM CustomerSales c JOIN Events e ON e.ID = c.EventId
+     WHERE ${conditions.join(' AND ')}
+     ORDER BY c.SaleDate DESC, c.ID DESC`,
+    params,
+  );
+}
+
 /**
  * Lists rows of completed sales (newest first) whose stock code or description
  * contains `filter`, optionally only for one event.

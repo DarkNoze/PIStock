@@ -5,7 +5,7 @@ import { useCallback, useLayoutEffect } from 'react';
 import { FlatList, Pressable, Text, View } from 'react-native';
 
 import { colors, EmptyState, HeaderButton, SearchBar, styles as ui } from '@/components/ui';
-import { searchStock, type StockItem } from '@/db/stock';
+import { searchStock, type StockListItem } from '@/db/stock';
 import { formatPrice } from '@/lib/format';
 import { useFilteredQuery } from '@/lib/useFilteredQuery';
 
@@ -15,7 +15,7 @@ export default function StockScreen() {
   const navigation = useNavigation();
 
   const query = useCallback((filter: string) => searchStock(db, filter), [db]);
-  const { filter, setFilter, rows, loading, refresh } = useFilteredQuery<StockItem>(query);
+  const { filter, setFilter, rows, loading, refresh } = useFilteredQuery<StockListItem>(query);
 
   useLayoutEffect(() => {
     navigation.setOptions({
@@ -31,7 +31,7 @@ export default function StockScreen() {
 
   return (
     <View style={ui.screen}>
-      <SearchBar value={filter} onChangeText={setFilter} placeholder="Filter by code or description" />
+      <SearchBar value={filter} onChangeText={setFilter} placeholder="Filter by code, description or category" />
       <FlatList
         data={rows}
         keyExtractor={(r) => r.StockCode}
@@ -55,7 +55,10 @@ export default function StockScreen() {
               <Text style={ui.title} numberOfLines={2}>
                 {item.StockDescription || '(no description)'}
               </Text>
-              <Text style={ui.subtitle}>{item.StockCode}</Text>
+              <Text style={ui.subtitle} numberOfLines={1}>
+                {item.StockCode}
+                {item.CategoryDescription ? ` · ${item.CategoryDescription}` : ''}
+              </Text>
             </View>
             <Text style={ui.title}>{formatPrice(item.Price)}</Text>
             <Ionicons name="chevron-forward" size={18} color={colors.muted} />

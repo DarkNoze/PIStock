@@ -5,6 +5,8 @@ import { useSQLiteContext } from 'expo-sqlite';
 import { useCallback, useState } from 'react';
 import { Alert, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 
+import { CategoryPicker } from '@/components/CategoryPicker';
+import { StockImportCard } from '@/components/StockImportCard';
 import { Button, Card, colors, styles as ui } from '@/components/ui';
 import {
   countSalesBefore,
@@ -14,7 +16,12 @@ import {
   salesCutoff,
   type SalesAge,
 } from '@/db/maintenance';
-import { getDefaultPaymentType, setDefaultPaymentType } from '@/db/settings';
+import {
+  getDefaultPaymentType,
+  getDefaultStockCategoryId,
+  setDefaultPaymentType,
+  setDefaultStockCategoryId,
+} from '@/db/settings';
 import { useCurrentEvent } from '@/lib/currentEvent';
 import { PAYMENT_TYPES, type PaymentType } from '@/lib/paymentTypes';
 
@@ -31,17 +38,24 @@ export default function SettingsScreen() {
   const db = useSQLiteContext();
   const { refreshCurrentEvent } = useCurrentEvent();
   const [paymentType, setPaymentType] = useState<PaymentType | null>(null);
+  const [defaultCategoryId, setDefaultCategoryId] = useState<number | null>(null);
   const [busy, setBusy] = useState<SalesAge | 'reset' | null>(null);
 
   useFocusEffect(
     useCallback(() => {
       void getDefaultPaymentType(db).then(setPaymentType);
+      void getDefaultStockCategoryId(db).then(setDefaultCategoryId);
     }, [db]),
   );
 
   async function choose(type: PaymentType) {
     setPaymentType(type);
     await setDefaultPaymentType(db, type);
+  }
+
+  async function chooseCategory(categoryId: number) {
+    setDefaultCategoryId(categoryId);
+    await setDefaultStockCategoryId(db, categoryId);
   }
 
   async function confirmDeleteSales(age: SalesAge) {
@@ -86,6 +100,7 @@ export default function SettingsScreen() {
         await resetDatabase(db);
         await refreshCurrentEvent();
         setPaymentType(await getDefaultPaymentType(db));
+        setDefaultCategoryId(await getDefaultStockCategoryId(db));
         Alert.alert('Database cleared', 'The app is back to its initial state.');
       } catch (e) {
         Alert.alert('Clear failed', (e as Error).message);
@@ -96,7 +111,7 @@ export default function SettingsScreen() {
     Alert.alert(
       'Clear the entire database?',
       'This deletes ALL stock items, events, sales and settings, including any sale in progress. ' +
-        `Only the Ad-Hoc sale event will remain and the default payment type will be Cash.\n\n${NOT_RECOVERABLE}`,
+        `Only the Ad-Hoc sale event and the Uncategorised stock category will remain, and the default payment type will be Cash.\n\n${NOT_RECOVERABLE}`,
       [
         { text: 'Cancel', style: 'cancel' },
         {
@@ -149,6 +164,28 @@ export default function SettingsScreen() {
 
       <Card>
         <View>
+          <Text style={ui.title}>Stock categories</Text>
+          <Text style={ui.subtitle}>
+            New stock items are put in the default category, unless you choose another (or the import file gives one).
+          </Text>
+        </View>
+        <CategoryPicker
+          label="Default stock category"
+          value={defaultCategoryId}
+          onChange={(c) => void chooseCategory(c.ID)}
+        />
+        <Button
+          title="Manage stock categories"
+          variant="secondary"
+          icon="pricetags-outline"
+          onPress={() => router.push('/categories')}
+        />
+      </Card>
+
+      <StockImportCard />
+
+      <Card>
+        <View>
           <Text style={ui.title}>Remove old sales</Text>
           <Text style={ui.subtitle}>
             Permanently deletes completed sales by the date they were completed, and reduces event totals to match. A
@@ -166,7 +203,7 @@ export default function SettingsScreen() {
           <Text style={ui.title}>Clear database</Text>
           <Text style={ui.subtitle}>
             Returns the app to its initial state: deletes all stock items, events, sales and settings. Only the Ad-Hoc
-            sale event remains, and the default payment type is reset to Cash.
+            sale event and the Uncategorised stock category remain, and the default payment type is reset to Cash.
           </Text>
         </View>
         <Button title="Clear database" variant="danger" icon="nuclear-outline" onPress={confirmReset} busy={busy === 'reset'} disabled={busy !== null} />
