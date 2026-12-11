@@ -14,6 +14,7 @@ export default function RootLayout() {
           <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
           <Stack.Screen name="stock-edit" options={{ title: 'Stock item', presentation: 'modal' }} />
           <Stack.Screen name="event-edit" options={{ title: 'Event', presentation: 'modal' }} />
+          <Stack.Screen name="terms" options={{ title: 'Terms and Conditions' }} />
         </Stack>
       </CurrentEventProvider>
     </SQLiteProvider>

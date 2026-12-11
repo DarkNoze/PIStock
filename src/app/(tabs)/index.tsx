@@ -212,12 +212,15 @@ export default function SellScreen() {
 
     setBusy(true);
     try {
-      await addSaleLine(db, sale.ID, { stockCode: item.StockCode, priceEach, quantity });
+      const merged = await addSaleLine(db, sale.ID, { stockCode: item.StockCode, priceEach, quantity });
       await loadLines(sale.ID);
-      setMessage({
-        kind: 'success',
-        text: `Added ${formatQuantity(quantity)} × ${item.StockDescription || item.StockCode}`,
-      });
+      let text = `Added ${formatQuantity(quantity)} × ${item.StockDescription || item.StockCode}`;
+      if (merged.previousPrice !== null) {
+        text += ` (now ${formatQuantity(merged.quantity)} on one line`;
+        if (merged.previousPrice !== priceEach) text += `, all at ${formatPrice(priceEach)} each`;
+        text += ')';
+      }
+      setMessage({ kind: 'success', text });
       resetItem();
       if (usedCamera.current) {
         scanLock.current = false;

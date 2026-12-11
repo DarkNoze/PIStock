@@ -4,7 +4,7 @@ import { useSQLiteContext } from 'expo-sqlite';
 import { useCallback, useLayoutEffect } from 'react';
 import { FlatList, Pressable, Text, View } from 'react-native';
 
-import { colors, EmptyState, SearchBar, styles as ui } from '@/components/ui';
+import { colors, EmptyState, HeaderButton, SearchBar, styles as ui } from '@/components/ui';
 import { searchStock, type StockItem } from '@/db/stock';
 import { formatPrice } from '@/lib/format';
 import { useFilteredQuery } from '@/lib/useFilteredQuery';
@@ -21,14 +21,10 @@ export default function StockScreen() {
     navigation.setOptions({
       title: `Stock (${rows.length})`,
       headerRight: () => (
-        <Pressable
-          accessibilityLabel="Add stock item"
+        <HeaderButton
+          title="Add Item"
           onPress={() => router.push({ pathname: '/stock-edit', params: { mode: 'new' } })}
-          hitSlop={12}
-          style={{ marginRight: 16 }}
-        >
-          <Ionicons name="add-circle-outline" size={28} color={colors.primary} />
-        </Pressable>
+        />
       ),
     });
   }, [navigation, router, rows.length]);

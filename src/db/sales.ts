@@ -87,22 +87,48 @@ async function recalcCustomerSaleTotal(db: SQLiteDatabase, customerSaleId: numbe
   return total;
 }
 
+/**
+ * Adds items to a sale. A sale holds one row per stock code: if the code is
+ * already in the sale, the quantity is added to that row (any duplicate rows
+ * are folded into it) and the row takes the newly entered price.
+ * Returns the row's new total quantity and its previous price, if it was
+ * merged into an existing row.
+ */
 export async function addSaleLine(
   db: SQLiteDatabase,
   customerSaleId: number,
   line: { stockCode: string; priceEach: number; quantity: number },
 ) {
+  const priceEach = roundMoney(line.priceEach);
+  let quantity = line.quantity;
+  let previousPrice: number | null = null;
   await db.withTransactionAsync(async () => {
-    await db.runAsync(
-      'INSERT INTO Sales (StockCode, SaleDate, PriceEach, Quantity, CustomerSaleId) VALUES (?, ?, ?, ?, ?)',
-      line.stockCode,
-      toSqlDateTime(),
-      roundMoney(line.priceEach),
-      line.quantity,
+    const existing = await db.getAllAsync<{ SaleId: number; PriceEach: number; Quantity: number }>(
+      'SELECT SaleId, PriceEach, Quantity FROM Sales WHERE CustomerSaleId = ? AND StockCode = ? ORDER BY SaleId',
       customerSaleId,
+      line.stockCode,
     );
+    if (existing.length === 0) {
+      await db.runAsync(
+        'INSERT INTO Sales (StockCode, SaleDate, PriceEach, Quantity, CustomerSaleId) VALUES (?, ?, ?, ?, ?)',
+        line.stockCode,
+        toSqlDateTime(),
+        priceEach,
+        quantity,
+        customerSaleId,
+      );
+    } else {
+      const [first, ...duplicates] = existing;
+      previousPrice = first.PriceEach;
+      quantity = existing.reduce((sum, row) => sum + row.Quantity, quantity);
+      await db.runAsync('UPDATE Sales SET Quantity = ?, PriceEach = ? WHERE SaleId = ?', quantity, priceEach, first.SaleId);
+      for (const row of duplicates) {
+        await db.runAsync('DELETE FROM Sales WHERE SaleId = ?', row.SaleId);
+      }
+    }
     await recalcCustomerSaleTotal(db, customerSaleId);
   });
+  return { quantity, previousPrice: previousPrice as number | null };
 }
 
 /**

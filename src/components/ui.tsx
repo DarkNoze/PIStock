@@ -65,6 +65,20 @@ export function Button({
   );
 }
 
+/** A compact labelled button for a screen's header bar. */
+export function HeaderButton({ title, onPress }: { title: string; onPress: () => void }) {
+  return (
+    <Pressable
+      accessibilityRole="button"
+      onPress={onPress}
+      hitSlop={8}
+      style={({ pressed }) => [styles.headerButton, pressed && { opacity: 0.6 }]}
+    >
+      <Text style={styles.headerButtonText}>{title}</Text>
+    </Pressable>
+  );
+}
+
 export function Field({ label, ...inputProps }: { label: string } & TextInputProps) {
   return (
     <View style={styles.field}>
@@ -157,6 +171,14 @@ export const styles = StyleSheet.create({
   },
   buttonSecondary: { borderWidth: 1, borderColor: colors.primary, backgroundColor: colors.card },
   buttonText: { fontSize: 16, fontWeight: '600' },
+  headerButton: {
+    marginRight: 16,
+    paddingHorizontal: 12,
+    paddingVertical: 6,
+    borderRadius: 6,
+    backgroundColor: colors.primary,
+  },
+  headerButtonText: { fontSize: 15, fontWeight: '600', color: '#FFFFFF' },
   field: { gap: 4 },
   label: { fontSize: 14, fontWeight: '600', color: colors.text },
   input: {

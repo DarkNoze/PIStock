@@ -1,5 +1,6 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
-import { useFocusEffect } from 'expo-router';
+import Constants from 'expo-constants';
+import { router, useFocusEffect } from 'expo-router';
 import { useSQLiteContext } from 'expo-sqlite';
 import { useCallback, useState } from 'react';
 import { Alert, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
@@ -17,7 +18,10 @@ import { getDefaultPaymentType, setDefaultPaymentType } from '@/db/settings';
 import { useCurrentEvent } from '@/lib/currentEvent';
 import { PAYMENT_TYPES, type PaymentType } from '@/lib/paymentTypes';
 
-const NOT_RECOVERABLE = 'This cannot be undone: deleted records are not recoverable.';
+/** The app version from app.json ("expo.version"). */
+const APP_VERSION = Constants.expoConfig?.version ?? 'unknown';
+
+const NOT_RECOVERABLE ='This cannot be undone: deleted records are not recoverable.';
 
 function plural(n: number, word: string) {
   return `${n} ${word}${n === 1 ? '' : 's'}`;
@@ -167,6 +171,12 @@ export default function SettingsScreen() {
         </View>
         <Button title="Clear database" variant="danger" icon="nuclear-outline" onPress={confirmReset} busy={busy === 'reset'} disabled={busy !== null} />
       </Card>
+
+      <Card>
+        <Text style={ui.title}>About</Text>
+        <Button title="Terms and Conditions" variant="secondary" icon="document-text-outline" onPress={() => router.push('/terms')} />
+        <Text style={[ui.subtitle, s.version]}>Version {APP_VERSION}</Text>
+      </Card>
     </ScrollView>
   );
 }
@@ -174,4 +184,5 @@ export default function SettingsScreen() {
 const s = StyleSheet.create({
   option: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 12 },
   optionText: { fontSize: 16, color: colors.text },
+  version: { textAlign: 'center' },
 });

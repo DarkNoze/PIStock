@@ -4,7 +4,7 @@ import { useSQLiteContext } from 'expo-sqlite';
 import { useCallback, useLayoutEffect, useState } from 'react';
 import { FlatList, Pressable, StyleSheet, Text, View } from 'react-native';
 
-import { colors, EmptyState, styles as ui } from '@/components/ui';
+import { colors, EmptyState, HeaderButton, styles as ui } from '@/components/ui';
 import { AD_HOC_EVENT_ID, listEvents, type EventRow } from '@/db/events';
 import { useCurrentEvent } from '@/lib/currentEvent';
 import { formatDateTime, formatPrice } from '@/lib/format';
@@ -32,14 +32,10 @@ export default function EventsScreen() {
   useLayoutEffect(() => {
     navigation.setOptions({
       headerRight: () => (
-        <Pressable
-          accessibilityLabel="Add event"
+        <HeaderButton
+          title="Add Event"
           onPress={() => router.push({ pathname: '/event-edit', params: { mode: 'new' } })}
-          hitSlop={12}
-          style={{ marginRight: 16 }}
-        >
-          <Ionicons name="add-circle-outline" size={28} color={colors.primary} />
-        </Pressable>
+        />
       ),
     });
   }, [navigation, router]);
